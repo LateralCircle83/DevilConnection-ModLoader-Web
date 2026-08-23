@@ -18,6 +18,7 @@
 
 ### 新增
 
+- 增加独立的 ASAR 解密打包诊断页：纯前端解析用户自选的 `DC_ENC_v1` 加密模组，从 `.env` 还原 RSA 私钥，以自带的 RSA-OAEP（SHA-1/MGF1）与 AES-256-CBC 实现解密（不依赖 `crypto.subtle`，可在 file:// 与非 HTTPS 地址运行），按白名单/黑名单规则逐文件处理，并原地重打包为新的 ASAR 下载；解密产物只在当前页面内存中生成，不上传、不持久化、不进入运行时管线。
 - 增加独立的 APNG 媒体诊断页：按基础包与所选模组的最终覆盖顺序枚举 PNG，以范围读取解析块结构（签名、IHDR、acTL/fcTL/fdAT/IDAT、CRC 与 IEND），分类为动画 APNG、静态 PNG 或损坏文件，并对动画与异常文件执行浏览器首帧解码探针；同时解析最终场景视图的 `register_apng` 声明，标记“游戏期待为 APNG 但实际为静态/无效/缺失”的预期不符条目并优先展示；维护用 `selftest` 模式会在页面内生成一个内存 ASAR，验证动画、静态与损坏三条分支。
 - 加固存档持久化：把写前日志从 localStorage 迁入同一 IndexedDB 的 `pending` object store（数据库升至版本 3，旧库原地升级，`saves` 值格式不变），每次提交在同一个事务内完成数据写入、受版本保护的日志清除与 `meta` 已提交水位更新；启动时仅当日志修订号严格大于水位才重放，否则丢弃陈旧日志。日志落盘失败时中止本次写入并回滚内存与缓存，不再存在“日志未落盘却继续改库”的窗口。宿主与 iframe 各持会话 epoch 作为写入者标识（当前不参与重放判定）。接入 `navigator.storage.persist()` 持久存储申请与 `navigator.storage.estimate()` 用量监控：页面暴露 `data-dc-storage-quota/usage/ratio/pressure` 与 `data-dc-storage-persistent`，超过报告配额 95% 的导入/写入在触碰日志或数据前即被拒绝并提示，管理器存档页在用量超过 80% 时附加占用提示。
 - 增加严格版本匹配的连点兼容 Profile：安卓端浏览器对间隔极短的连续点击会取消合成 click，使依赖原生 click 的连打互动丢点击。补丁精确命中两处连打场景的 `[clickable target="*da"]`——`Chapter4_2kuitomeru.ks` 的 NEO 魔力放出与 `omake_yume_kupya.ks` 的 3 秒限时连打——在该行后插入 `[iscript]`，对刚创建的按钮以 `touchend` 直触发游戏 click handler（`preventDefault` 取消浏览器延迟 click，`trigger('click')` 逐次命中），其余 clickable、mousedown 按住型和 glink/button（tap 多边形）均不受影响，也不与 Host 触屏 tap 防推进保护冲突。插入内容遵循引擎解析约束（场景解析器会把以 `;` 开头的行当注释跳过，即使位于 `[iscript]` 内），签名不符时保留原资源并产生可启动警告。

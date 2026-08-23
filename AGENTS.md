@@ -10,7 +10,7 @@ The application has no build step, installed package dependencies, backend, Serv
 
 ## Non-negotiable constraints
 
-- Never unpack, rewrite, stage, or commit the game archive, arbitrary user-provided `*.asar`, or any `*.asar.unpacked` content. Curated packages directly under `recommended-mods/` are the sole exception and may be versioned when the maintainer has selected them for the bundled catalog.
+- Never unpack, rewrite, stage, or commit the game archive, arbitrary user-provided `*.asar`, or any `*.asar.unpacked` content. Curated packages directly under `recommended-mods/` are the sole exception and may be versioned when the maintainer has selected them for the bundled catalog. This constraint governs the runtime and game-loading path (kernel, VFS, session preparation) and repository content; standalone diagnostic pages under `tools/` may, at the user's explicit choice, read a selected encrypted mod ASAR in the browser and produce a decrypted/re-packed ASAR locally for inspection. Such tools must be pure frontend (no Node, no HTTPS or WebCrypto requirement), must never enter the runtime pipeline, must not upload or persist decrypted content, and decrypted outputs are never committed.
 - Treat all other local ASAR files as user-owned test fixtures. Read them only when the task requires an end-to-end launch test. Keep the root `/app.asar` ignored; curated packages belong directly under `recommended-mods/`.
 - Do not add game assets, extracted source, or copyrighted content to the repository.
 - Keep root `LICENSE` byte-for-byte equivalent to the official GNU AGPL version 3 text. Put scope and third-party exceptions in `README.md` and `docs/THIRD_PARTY_NOTICES.md`, never in the license text.

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>ASAR 解密打包 - DevilConnection Modloader web</title>
+    <link rel="icon" href="../favicon.ico" sizes="any" />
+    <link rel="stylesheet" href="./asar-decrypt.css?v=20260823a" />
+    <script defer src="../js/kernel/namespace.js"></script>
+    <script defer src="../js/kernel/resource-path.js"></script>
+    <script defer src="../js/kernel/asar-archive.js"></script>
+    <script defer src="./asar-decrypt.js?v=20260823a"></script>
+  </head>
+  <body>
+    <header class="tool-header">
+      <div>
+        <p class="tool-kicker">DevilConnection / Browser Diagnostics</p>
+        <h1>ASAR 解密打包</h1>
+      </div>
+      <p id="environment" class="environment"></p>
+    </header>
+
+    <main>
+      <section class="source-band" aria-labelledby="source-title">
+        <h2 id="source-title">资源来源</h2>
+        <p class="source-note">解密与重打包全部在当前页面内完成：纯前端 RSA-OAEP + AES-256-CBC，不依赖 HTTPS 安全上下文，不上传文件。</p>
+        <div class="source-grid">
+          <label class="file-field" for="mod-file">
+            <span>加密模组</span>
+            <input id="mod-file" type="file" accept=".asar,application/octet-stream" />
+          </label>
+        </div>
+        <div class="actions">
+          <button id="start-decrypt" class="button button-primary" type="button" disabled>解密并打包</button>
+          <button id="stop-decrypt" class="button" type="button" disabled>停止</button>
+          <a id="download-result" class="button" hidden>下载新 ASAR</a>
+        </div>
+      </section>
+
+      <section class="status-band" aria-live="polite" aria-atomic="false">
+        <div class="status-line">
+          <strong id="run-status">等待选择加密模组 ASAR</strong>
+          <span id="run-progress">0 / 0</span>
+        </div>
+        <progress id="progress" value="0" max="1">0%</progress>
+        <div class="metrics" aria-label="处理摘要">
+          <div><span>文件总数</span><strong id="metric-total">0</strong></div>
+          <div><span>解密</span><strong id="metric-decrypted">0</strong></div>
+          <div><span>原样复制</span><strong id="metric-copied">0</strong></div>
+          <div><span>跳过</span><strong id="metric-skipped">0</strong></div>
+          <div><span>输出大小</span><strong id="metric-output">0 B</strong></div>
+        </div>
+      </section>
+
+      <section class="results-band" aria-labelledby="results-title">
+        <div class="results-heading">
+          <h2 id="results-title">逐项结果</h2>
+          <span id="parser-status">按 .env 白名单/黑名单规则解密 DC_ENC_v1 内容</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">资源</th>
+                <th scope="col">大小</th>
+                <th scope="col">处理</th>
+                <th scope="col">状态</th>
+              </tr>
+            </thead>
+            <tbody id="results-body">
+              <tr class="empty-row"><td colspan="4">尚无处理结果</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>仅处理所选本地文件；解密产物仅在当前页面内存中生成并供下载，不上传、不持久化。</span>
+      <span id="release-state">RSA-OAEP / AES-256-CBC / ASAR 重打包</span>
+    </footer>
+  </body>
+</html>
