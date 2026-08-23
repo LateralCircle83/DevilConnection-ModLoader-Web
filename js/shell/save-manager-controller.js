@@ -3,6 +3,16 @@
 
   var DCWeb = global.DCWeb
 
+  function storagePressureSuffix(manager) {
+    var budget = manager && manager.storageBudget ? manager.storageBudget() : null
+    if (!budget || !budget.quota || budget.pressure === 'ok') return ''
+    var percent = Math.round(budget.ratio * 100)
+    if (budget.pressure === 'critical') {
+      return '；存储空间严重不足（' + percent + '%），建议尽快导出存档并清理'
+    }
+    return '；存储空间使用率 ' + percent + '%'
+  }
+
   function SaveManagerController(view, manager, player) {
     this.view = view
     this.manager = manager
@@ -86,7 +96,7 @@
         return null
       }
       controller.view.downloadBlob(exported.fileName, exported.blob)
-      controller.view.setSaveStatus('已导出 ' + exported.count + ' 个原版兼容存档文件', 'success')
+      controller.view.setSaveStatus('已导出 ' + exported.count + ' 个原版兼容存档文件' + storagePressureSuffix(controller.manager), 'success')
       return exported
     })
   }
@@ -111,7 +121,7 @@
 
     var controller = this
     var result = await this.runMutation(function () { return controller.manager.importEntries(preview.entries) })
-    if (result) this.view.setSaveStatus('导入完成：写入 ' + report.entryCount + ' 个存档文件，当前识别到 ' + result.savePointCount + ' 个存档点', 'success')
+    if (result) this.view.setSaveStatus('导入完成：写入 ' + report.entryCount + ' 个存档文件，当前识别到 ' + result.savePointCount + ' 个存档点' + storagePressureSuffix(controller.manager), 'success')
   }
 
   SaveManagerController.prototype.clear = async function () {
@@ -126,7 +136,7 @@
 
     var controller = this
     var result = await this.runMutation(function () { return controller.manager.clear() })
-    if (result) this.view.setSaveStatus('当前来源中的原版游戏存档已清空', 'success')
+    if (result) this.view.setSaveStatus('当前来源中的原版游戏存档已清空' + storagePressureSuffix(controller.manager), 'success')
   }
 
   DCWeb.SaveManagerController = SaveManagerController

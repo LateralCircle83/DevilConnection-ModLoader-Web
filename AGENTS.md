@@ -100,12 +100,16 @@ Keep behavior in the narrowest owning module. Do not create generic compatibilit
 
 ## Save invariants
 
-- Primary store: IndexedDB database `devil_connection_web_shell`, object store `saves`, schema version `1`.
+- Primary store: IndexedDB database `devil_connection_web_shell`, schema version `3`, with `saves` (save values), `meta` (committed-revision watermark), and `pending` (write-ahead journal) object stores. Older databases upgrade in place; `saves` values keep their existing Tyrano representation.
 - Fallback keys use the `dc-shell:` localStorage prefix.
-- The reserved `dc-shell:__dc_pending_v1__` write-ahead journal is recovery metadata, not a save entry. Exclude it from reads and exports; replay it over stale IndexedDB data, and clear only the exact journal revision covered by a successful transaction.
+- The write-ahead journal lives in the `pending` object store and is recovery metadata, not a save entry. Exclude it from reads and exports. In the no-IndexedDB fallback, the reserved `dc-shell:__dc_pending_v1__` localStorage key is the active journal instead.
+- Every data commit writes the `saves` mutations, the guarded `pending` journal clear, and the `meta` committed-revision watermark in one IndexedDB transaction. Boot recovery replays the journal only when its revision is strictly greater than the watermark; otherwise it discards the journal. The in-transaction clear only fires when the pending revision still matches the flushed revision, so a newer in-flight record is never erased by an older commit.
+- A journal-write failure at record time aborts the mutation: cache and in-memory journal are rolled back, no data transaction starts, and the error is surfaced. Failed IndexedDB flushes preserve pending keys for retry and publish `data-dc-storage-error`.
+- Each store instance records a session `epoch` in the journal as writer identity for multi-instance reconciliation; epoch never gates replay, because crash recovery must replay the previous session's uncommitted journal.
 - Keep the localStorage fallback and migration; it is active recovery behavior, not obsolete legacy support.
+- On boot with IndexedDB, a legacy `dc-shell:__dc_pending_v1__` journal ahead of the watermark is adopted into the `pending` store, replayed once, and the localStorage key is removed.
+- The store requests `navigator.storage.persist()` and monitors `navigator.storage.estimate()`, publishing `data-dc-storage-quota/usage/ratio/pressure` and `data-dc-storage-persistent`; mutations whose projected size would exceed 95% of the reported quota are rejected before any journal or data write.
 - Save reads are synchronous from the in-memory cache after `storage.ready` resolves.
-- Failed IndexedDB flushes must preserve pending keys for retry and publish `data-dc-storage-error`.
 - A game document's save store captures its owning document and, on `pagehide`, flushes the write-ahead journal before explicitly closing its IndexedDB connection. Teardown must be idempotent and must still close the connection after a failed flush.
 - Before JSON serialization, restore known Blob URLs, including percent-encoded and double-encoded forms, to encoded logical ASAR paths.
 - Never persist Blob URLs or VFS layer IDs. A later session must resolve saved logical paths against its current layers.

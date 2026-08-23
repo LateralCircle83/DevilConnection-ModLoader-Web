@@ -7,7 +7,9 @@
     if (target.api && target.api.__dcBrowserApi) return target.api
 
     var consoleMonitor = DCWeb.ConsoleMonitor.install(target)
-    var storage = DCWeb.BrowserSaveStore.create(target)
+    // The host document owns the navigator.storage.persist() request so the
+    // same-origin game frame never triggers a second permission prompt.
+    var storage = DCWeb.BrowserSaveStore.create(target, { requestPersistence: false })
     var configStore = DCWeb.ModConfigStore
     var binaryDebug = { pending: 0, completed: 0, failed: 0 }
 

@@ -18,6 +18,7 @@
 
 ### 新增
 
+- 加固存档持久化：把写前日志从 localStorage 迁入同一 IndexedDB 的 `pending` object store（数据库升至版本 3，旧库原地升级，`saves` 值格式不变），每次提交在同一个事务内完成数据写入、受版本保护的日志清除与 `meta` 已提交水位更新；启动时仅当日志修订号严格大于水位才重放，否则丢弃陈旧日志。日志落盘失败时中止本次写入并回滚内存与缓存，不再存在“日志未落盘却继续改库”的窗口。宿主与 iframe 各持会话 epoch 作为写入者标识（当前不参与重放判定）。接入 `navigator.storage.persist()` 持久存储申请与 `navigator.storage.estimate()` 用量监控：页面暴露 `data-dc-storage-quota/usage/ratio/pressure` 与 `data-dc-storage-persistent`，超过报告配额 95% 的导入/写入在触碰日志或数据前即被拒绝并提示，管理器存档页在用量超过 80% 时附加占用提示。
 - 增加严格版本匹配的连点兼容 Profile：安卓端浏览器对间隔极短的连续点击会取消合成 click，使依赖原生 click 的连打互动丢点击。补丁精确命中两处连打场景的 `[clickable target="*da"]`——`Chapter4_2kuitomeru.ks` 的 NEO 魔力放出与 `omake_yume_kupya.ks` 的 3 秒限时连打——在该行后插入 `[iscript]`，对刚创建的按钮以 `touchend` 直触发游戏 click handler（`preventDefault` 取消浏览器延迟 click，`trigger('click')` 逐次命中），其余 clickable、mousedown 按住型和 glink/button（tap 多边形）均不受影响，也不与 Host 触屏 tap 防推进保护冲突。插入内容遵循引擎解析约束（场景解析器会把以 `;` 开头的行当注释跳过，即使位于 `[iscript]` 内），签名不符时保留原资源并产生可启动警告。
 - 增加严格版本匹配的标题循环 Profile：分别串行化视频与音频 `SourceBuffer`，每次只在 `updateend` 后按固定 deadline 安排下一段，避免定时器重入触发 `InvalidStateError`；加载失败、同名实例替换和退出会取消队列与定时器、解除监听、中止在途追加、关闭 `MediaSource` 并撤销标题 Blob URL。未知本体或模组覆盖保留原资源并产生可启动警告，不全局包装 `SourceBuffer.prototype`。
 - 新增零依赖的跨平台 `npm start` 入口，继续调用带文件白名单的 `tools/static-server.js`；无需安装 npm 包或执行构建，Windows 原有 `start_server.bat` 保持可用。

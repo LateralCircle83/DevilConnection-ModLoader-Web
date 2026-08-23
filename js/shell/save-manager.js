@@ -216,6 +216,10 @@
     }
   }
 
+  SaveManager.prototype.storageBudget = function () {
+    return this.store && this.store.budget ? this.store.budget() : null
+  }
+
   SaveManager.prototype.parseImport = function (source) {
     return parseArchive(source, this.target.JSZip, this.target.LZString)
   }
