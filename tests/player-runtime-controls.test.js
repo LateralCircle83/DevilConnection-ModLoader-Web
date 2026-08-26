@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 
 global.window = {}
 require('../js/kernel/namespace.js')
+require('../js/kernel/console-monitor.js')
 require('../js/shell/player-runtime-controls.js')
 
 const events = []
@@ -26,9 +27,9 @@ const frame = {
           return {
             entries: [
               { level: 'warn', message: 'warning', sequence: 1, source: 'console', time: 10 },
-              { level: 'unknown', message: 'failure', sequence: 2, source: 'window', time: 20 },
+              { level: 'error', message: 'failure', sequence: 2, source: 'window', time: 20 },
             ],
-            limit: 160,
+            limit: { error: 30, warn: 30, info: 30 },
           }
         },
       },
@@ -81,10 +82,51 @@ assert.deepEqual(events.slice(-2).map((event) => event.type), ['keyup', 'keyup']
 
 let diagnostics = controls.readDiagnostics()
 assert.equal(diagnostics.available, true)
-assert.deepEqual(diagnostics.counts, { error: 1, warn: 1 })
+assert.deepEqual(diagnostics.counts, { error: 1, warn: 1, info: 0 })
 assert.deepEqual(diagnostics.entries.map((entry) => entry.level), ['warn', 'error'])
 diagnostics = controls.clearDiagnostics()
 assert.equal(cleared, 1)
 assert.equal(diagnostics.available, true)
+
+// 调试 eval：在目标 realm 中执行脚本，返回值由宿主 ConsoleMonitor 序列化。
+// console.log/warn/error 输出不再在此收集——调试控制台开启时由 ConsoleMonitor
+// 信息级捕获自然进入日志流，避免双重显示。
+const vm = require('node:vm')
+const evalSandbox = { console: { log() {}, warn() {}, error() {} } }
+vm.createContext(evalSandbox)
+const evalTarget = {
+  eval(code) { return vm.runInContext(code, evalSandbox) },
+}
+const evalControls = new window.DCWeb.PlayerRuntimeControls({ contentWindow: evalTarget })
+
+let evalResult = evalControls.evaluate('1 + 2')
+assert.equal(evalResult.ok, true)
+assert.equal(evalResult.value.type, 'number')
+assert.equal(evalResult.value.text, '3')
+
+evalResult = evalControls.evaluate('({ a: 1, b: "x" })')
+assert.equal(evalResult.ok, true)
+assert.equal(evalResult.value.type, 'object')
+assert.equal(evalResult.value.text, '{a: 1, b: x}')
+
+evalResult = evalControls.evaluate('undefined')
+assert.equal(evalResult.ok, true)
+assert.equal(evalResult.value.type, 'undefined')
+assert.equal(evalResult.value.text, 'undefined')
+
+evalResult = evalControls.evaluate('console.log("hi", 1)')
+assert.equal(evalResult.ok, true)
+assert.equal(evalResult.value.type, 'undefined')
+assert.equal(evalResult.value.text, 'undefined')
+
+evalResult = evalControls.evaluate('throw new Error("eval boom")')
+assert.equal(evalResult.ok, false)
+assert.equal(evalResult.value, null)
+assert.match(evalResult.error, /eval boom/)
+
+// 空输入与无会话时返回不可用，不抛异常
+assert.equal(evalControls.evaluate('   ').unavailable, true)
+const unavailableControls = new window.DCWeb.PlayerRuntimeControls({})
+assert.equal(unavailableControls.evaluate('1').unavailable, true)
 
 console.log('Player runtime controls tests passed')

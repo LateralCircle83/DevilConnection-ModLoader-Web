@@ -368,6 +368,81 @@ p {
   text-align: right;
 }
 
+.debug-console-toggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0 0;
+  padding: 16px;
+  border: 1px solid #c4cbc6;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+  user-select: none;
+}
+
+.debug-console-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.debug-console-toggle-knob {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #c4cbc6;
+  transition: background 150ms ease;
+}
+
+.debug-console-toggle-knob::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  content: '';
+  transition: transform 150ms ease;
+}
+
+.debug-console-toggle input:checked + .debug-console-toggle-knob {
+  background: #146b4c;
+}
+
+.debug-console-toggle input:checked + .debug-console-toggle-knob::after {
+  transform: translateX(20px);
+}
+
+.debug-console-toggle input:focus-visible + .debug-console-toggle-knob {
+  outline: 2px solid #146b4c;
+  outline-offset: 2px;
+}
+
+.debug-console-toggle-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.debug-console-toggle-text strong {
+  color: #202421;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.debug-console-toggle-text small {
+  color: #707873;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .mods-header {
   display: flex;
   align-items: flex-end;
@@ -1775,6 +1850,14 @@ p {
   overflow: hidden;
 }
 
+.player-menu-content:not(.has-console) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.player-menu-content:not(.has-console) .player-console-pane {
+  display: none;
+}
+
 .player-menu-state {
   margin: 7px 0 2px;
   color: #69d99b;
@@ -2039,7 +2122,7 @@ p {
 
 .player-console-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-bottom: 1px solid #343a36;
 }
 
@@ -2130,6 +2213,100 @@ p {
   border-top: 1px solid #343a36;
   color: #94a098;
   font-size: 11px;
+}
+
+.player-eval-input-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 7px 0 3px;
+  overflow-wrap: anywhere;
+}
+
+.player-eval-input-line.is-error .player-eval-code {
+  color: #ef9c9c;
+}
+
+.player-eval-result {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.player-eval-result.is-error .player-eval-text {
+  color: #ef9c9c;
+}
+
+.player-eval-prompt {
+  flex: none;
+  color: #69d99b;
+  font-weight: 800;
+}
+
+.player-eval-code {
+  color: #dce3de;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.player-eval-type {
+  flex: none;
+  min-width: 42px;
+  color: #7f8a82;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.player-eval-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #d9dfdb;
+  white-space: pre-wrap;
+}
+
+.player-eval-input-row {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.player-eval-input {
+  min-width: 0;
+  height: 32px;
+  flex: 1;
+  padding: 0 10px;
+  border: 1px solid #465049;
+  border-radius: 4px;
+  color: #e6ebe8;
+  background: #161a17;
+  font: 11px/1 Consolas, monospace;
+}
+
+.player-eval-input:focus {
+  border-color: #6f8f7b;
+  outline: none;
+}
+
+.player-eval-run {
+  height: 32px;
+  padding: 0 14px;
+  flex: none;
+  border: 1px solid #465049;
+  border-radius: 4px;
+  color: #e6ebe8;
+  background: #202521;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.player-eval-run:hover,
+.player-eval-run:focus-visible {
+  border-color: #89968e;
+  background: #2b312d;
+  outline: none;
 }
 
 #game-frame {

@@ -92,11 +92,21 @@
     this.playerConsoleCountAll = doc.getElementById('player-console-count-all')
     this.playerConsoleCountWarn = doc.getElementById('player-console-count-warn')
     this.playerConsoleCountError = doc.getElementById('player-console-count-error')
+    this.playerConsoleCountInfo = doc.getElementById('player-console-count-info')
     this.playerConsoleFilters = Array.prototype.slice.call(doc.querySelectorAll('[data-console-filter]'))
     this.playerConsoleRefreshButton = doc.getElementById('refresh-player-console')
     this.playerConsoleCopyButton = doc.getElementById('copy-player-console')
+    this.playerConsoleExportButton = doc.getElementById('export-player-console')
     this.playerConsoleClearButton = doc.getElementById('clear-player-console')
     this.playerConsoleCopyStatus = doc.getElementById('player-console-copy-status')
+    this.evalInput = doc.getElementById('player-eval-input')
+    this.evalRunButton = doc.getElementById('player-eval-run')
+    this.evalHistory = []
+    this.evalHistoryIndex = -1
+    this.evalRecords = []
+    this.debugConsoleToggle = doc.getElementById('enable-debug-console')
+    this.debugConsoleEnabled = false
+    this.playerMenuContent = doc.querySelector('.player-menu-content')
     this.mountedFile = doc.getElementById('mounted-file')
     this.mountedSize = doc.getElementById('mounted-size')
     this.mountedVersion = doc.getElementById('mounted-version')
@@ -107,7 +117,7 @@
     this.busy = false
     this.menuReturnFocus = null
     this.playerConsoleFilter = 'all'
-    this.playerConsoleSnapshot = { available: false, counts: { error: 0, warn: 0 }, entries: [], limit: 0 }
+    this.playerConsoleSnapshot = { available: false, counts: { error: 0, warn: 0, info: 0 }, entries: [], limit: 0 }
     this.configReturnFocus = null
     this.configModId = ''
     this.confirmReturnFocus = null
@@ -290,8 +300,51 @@
       })
     })
     this.playerConsoleRefreshButton.addEventListener('click', function () { handlers.refreshPlayerDiagnostics() })
-    this.playerConsoleClearButton.addEventListener('click', function () { handlers.clearPlayerDiagnostics() })
+    this.playerConsoleClearButton.addEventListener('click', function () {
+      view.evalRecords.length = 0
+      handlers.clearPlayerDiagnostics()
+    })
     this.playerConsoleCopyButton.addEventListener('click', function () { view.copyPlayerConsole() })
+    this.playerConsoleExportButton.addEventListener('click', function () { view.exportPlayerConsole() })
+    this.debugConsoleToggle.addEventListener('change', function () {
+      handlers.setDebugConsole(view.debugConsoleToggle.checked)
+    })
+
+    function runEval() {
+      var code = view.evalInput.value
+      if (!code.trim()) return
+      var result = handlers.evaluate(code)
+      view.appendEvalOutput(code, result)
+      view.evalHistory.push(code)
+      view.evalHistoryIndex = view.evalHistory.length
+      view.evalInput.value = ''
+      view.evalInput.focus()
+    }
+    this.evalRunButton.addEventListener('click', runEval)
+    this.evalInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        runEval()
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        if (!view.evalHistory.length) return
+        view.evalHistoryIndex = view.evalHistoryIndex === -1 ? view.evalHistory.length : view.evalHistoryIndex
+        view.evalHistoryIndex = Math.max(0, view.evalHistoryIndex - 1)
+        view.evalInput.value = view.evalHistory[view.evalHistoryIndex]
+        event.preventDefault()
+        return
+      }
+      if (event.key === 'ArrowDown') {
+        if (view.evalHistoryIndex === -1) return
+        view.evalHistoryIndex++
+        if (view.evalHistoryIndex >= view.evalHistory.length) {
+          view.evalHistoryIndex = -1
+          view.evalInput.value = ''
+        } else view.evalInput.value = view.evalHistory[view.evalHistoryIndex]
+        event.preventDefault()
+      }
+    })
     this.menu.ownerDocument.addEventListener('keydown', function (event) {
       if (!view.confirmDialog.hidden) {
         if (event.key === 'Escape') {
@@ -364,20 +417,59 @@
     this.menuReturnFocus = null
   }
 
+  function evalRecordLevel(record) {
+    if (!record || !record.result) return 'info'
+    return record.result.ok ? 'info' : 'error'
+  }
+
   ShellView.prototype.filteredPlayerConsoleEntries = function () {
     var filter = this.playerConsoleFilter
-    return (this.playerConsoleSnapshot.entries || []).filter(function (entry) {
-      return filter === 'all' || entry.level === filter
+    var result = []
+    ;(this.playerConsoleSnapshot.entries || []).forEach(function (entry) {
+      if (filter === 'all' || entry.level === filter) result.push({ entry: entry, kind: 'log' })
     })
+    this.evalRecords.forEach(function (record) {
+      var level = evalRecordLevel(record)
+      if (filter === 'all' || level === filter) result.push({ entry: record, kind: 'eval', level: level })
+    })
+    return result
+  }
+
+  ShellView.prototype.renderEvalRecord = function (record) {
+    var doc = this.doc
+    var level = evalRecordLevel(record)
+    var group = createElement(doc, 'article', 'player-console-entry is-eval is-' + level)
+    var inputRow = createElement(doc, 'div', 'player-eval-input-line')
+    inputRow.append(createElement(doc, 'span', 'player-eval-prompt', '>'))
+    inputRow.append(createElement(doc, 'code', 'player-eval-code', record.code))
+    group.append(inputRow)
+    var result = record.result
+    if (!result) {
+      var unavailable = createElement(doc, 'div', 'player-eval-result is-error')
+      unavailable.append(createElement(doc, 'pre', 'player-eval-text', '游戏会话未运行，无法执行脚本'))
+      group.append(unavailable)
+    } else if (!result.ok) {
+      var errorRow = createElement(doc, 'div', 'player-eval-result is-error')
+      errorRow.append(createElement(doc, 'span', 'player-eval-type', 'error'))
+      errorRow.append(createElement(doc, 'pre', 'player-eval-text', result.error))
+      group.append(errorRow)
+    } else {
+      var valueRow = createElement(doc, 'div', 'player-eval-result')
+      valueRow.append(createElement(doc, 'span', 'player-eval-type', result.value.type))
+      valueRow.append(createElement(doc, 'pre', 'player-eval-text', result.value.text))
+      group.append(valueRow)
+    }
+    return group
   }
 
   ShellView.prototype.renderPlayerConsole = function (snapshot) {
-    var value = snapshot || { available: false, counts: { error: 0, warn: 0 }, entries: [], limit: 0 }
-    var counts = value.counts || { error: 0, warn: 0 }
+    var value = snapshot || { available: false, counts: { error: 0, warn: 0, info: 0 }, entries: [], limit: 0 }
+    var counts = value.counts || { error: 0, warn: 0, info: 0 }
     this.playerConsoleSnapshot = value
     this.playerConsoleCountWarn.textContent = String(counts.warn || 0)
     this.playerConsoleCountError.textContent = String(counts.error || 0)
-    this.playerConsoleCountAll.textContent = String((counts.warn || 0) + (counts.error || 0))
+    this.playerConsoleCountInfo.textContent = String(counts.info || 0)
+    this.playerConsoleCountAll.textContent = String((counts.warn || 0) + (counts.error || 0) + (counts.info || 0))
     this.playerConsoleSummary.textContent = 'Warn ' + (counts.warn || 0) + ' / Error ' + (counts.error || 0)
     this.playerConsoleFilters.forEach(function (button) {
       var active = button.dataset.consoleFilter === this.playerConsoleFilter
@@ -387,24 +479,28 @@
 
     this.playerConsoleList.replaceChildren()
     var entries = this.filteredPlayerConsoleEntries()
-    if (!value.available || !entries.length) {
+    if (!entries.length) {
       this.playerConsoleList.append(createElement(
         this.doc,
         'p',
         'player-console-empty',
-        value.available ? '暂无警告或错误' : '日志监控尚未就绪',
+        value.available ? '输入脚本在游戏页面中执行，或查看捕获的日志输出' : '日志监控尚未就绪',
       ))
       return
     }
 
-    entries.forEach(function (entry) {
-      var row = createElement(this.doc, 'article', 'player-console-entry is-' + entry.level)
+    entries.forEach(function (item) {
+      if (item.kind === 'eval') {
+        this.playerConsoleList.append(this.renderEvalRecord(item.entry))
+        return
+      }
+      var row = createElement(this.doc, 'article', 'player-console-entry is-' + item.entry.level)
       var header = createElement(this.doc, 'header')
-      header.append(createElement(this.doc, 'span', 'player-console-level', entry.level))
-      header.append(createElement(this.doc, 'time', '', formatConsoleTime(entry.time)))
-      header.append(createElement(this.doc, 'span', 'player-console-source', entry.source))
+      header.append(createElement(this.doc, 'span', 'player-console-level', item.entry.level))
+      header.append(createElement(this.doc, 'time', '', formatConsoleTime(item.entry.time)))
+      header.append(createElement(this.doc, 'span', 'player-console-source', item.entry.source))
       row.append(header)
-      row.append(createElement(this.doc, 'pre', 'player-console-message', entry.message))
+      row.append(createElement(this.doc, 'pre', 'player-console-message', item.entry.message))
       this.playerConsoleList.append(row)
     }, this)
   }
@@ -415,8 +511,13 @@
       this.playerConsoleCopyStatus.textContent = '没有可复制的日志'
       return
     }
-    var text = entries.map(function (entry) {
-      return '[' + formatConsoleTime(entry.time) + '] ' + entry.level.toUpperCase() + ' ' + entry.source + '\n' + entry.message
+    var text = entries.map(function (item) {
+      if (item.kind === 'eval') {
+        var result = item.entry.result
+        var body = !result ? '游戏会话未运行' : (result.ok ? result.value.type + ' ' + result.value.text : result.error)
+        return '> ' + item.entry.code + '\n' + body
+      }
+      return '[' + formatConsoleTime(item.entry.time) + '] ' + item.entry.level.toUpperCase() + ' ' + item.entry.source + '\n' + item.entry.message
     }).join('\n\n')
     var clipboard = this.doc.defaultView && this.doc.defaultView.navigator && this.doc.defaultView.navigator.clipboard
     if (!clipboard || typeof clipboard.writeText !== 'function') {
@@ -429,6 +530,44 @@
     }, function () {
       view.playerConsoleCopyStatus.textContent = '复制失败'
     })
+  }
+
+  ShellView.prototype.exportPlayerConsole = function () {
+    var value = this.playerConsoleSnapshot
+    var logEntries = (value.entries || []).map(function (entry) {
+      return { kind: 'log', level: entry.level, message: entry.message, sequence: entry.sequence, source: entry.source, time: entry.time }
+    })
+    var evalEntries = this.evalRecords.map(function (record) {
+      var result = record.result
+      return {
+        code: record.code,
+        kind: 'eval',
+        level: evalRecordLevel(record),
+        result: result ? { error: result.error || null, ok: result.ok, value: result.value || null } : null,
+      }
+    })
+    var payload = {
+      counts: value.counts || { error: 0, warn: 0, info: 0 },
+      consoleEnabled: this.debugConsoleEnabled,
+      entries: logEntries.concat(evalEntries),
+      exportedAt: new Date().toISOString(),
+      schemaVersion: 1,
+    }
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+    this.downloadBlob('devil-connection-console.json', blob)
+  }
+
+  ShellView.prototype.appendEvalOutput = function (code, result) {
+    this.evalRecords.push({ code: code, result: result })
+    while (this.evalRecords.length > 30) this.evalRecords.shift()
+    this.renderPlayerConsole(this.playerConsoleSnapshot)
+    this.playerConsoleList.scrollTop = this.playerConsoleList.scrollHeight
+  }
+
+  ShellView.prototype.setDebugConsoleEnabled = function (enabled) {
+    this.debugConsoleEnabled = Boolean(enabled)
+    if (this.debugConsoleToggle) this.debugConsoleToggle.checked = this.debugConsoleEnabled
+    if (this.playerMenuContent) this.playerMenuContent.classList.toggle('has-console', this.debugConsoleEnabled)
   }
 
   ShellView.prototype.showPage = function (pageName) {

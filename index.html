@@ -214,6 +214,15 @@
             <div><dt>启用模组</dt><dd id="selected-mod-count">0 个</dd></div>
           </dl>
 
+          <label class="debug-console-toggle">
+            <input id="enable-debug-console" type="checkbox" />
+            <span class="debug-console-toggle-knob" aria-hidden="true"></span>
+            <span class="debug-console-toggle-text">
+              <strong>启用调试控制台</strong>
+              <small>在游戏菜单中显示可注入脚本、筛选与导出日志的完整控制台</small>
+            </span>
+          </label>
+
           <div id="progress-row" class="progress-row" hidden>
             <div class="progress-track" aria-hidden="true"><span id="progress-fill"></span></div>
             <span id="progress-label">0%</span>
@@ -649,24 +658,38 @@
             <section class="player-console-pane" aria-labelledby="player-console-title">
               <header class="player-console-header">
                 <div>
-                  <h3 id="player-console-title">运行日志</h3>
+                  <h3 id="player-console-title">控制台</h3>
                   <span id="player-console-summary">Warn 0 / Error 0</span>
                 </div>
                 <div class="player-console-tools">
-                  <button id="refresh-player-console" type="button" aria-label="刷新运行日志" title="刷新">&#8635;</button>
-                  <button id="copy-player-console" type="button" aria-label="复制运行日志" title="复制">&#10697;</button>
-                  <button id="clear-player-console" type="button" aria-label="清空运行日志" title="清空">&#9003;</button>
+                  <button id="refresh-player-console" type="button" aria-label="刷新控制台" title="刷新">&#8635;</button>
+                  <button id="copy-player-console" type="button" aria-label="复制日志" title="复制">&#10697;</button>
+                  <button id="export-player-console" type="button" aria-label="导出日志" title="导出">&#8595;</button>
+                  <button id="clear-player-console" type="button" aria-label="清空控制台" title="清空">&#9003;</button>
                 </div>
               </header>
               <div class="player-console-filters" role="group" aria-label="日志级别">
                 <button class="is-active" type="button" data-console-filter="all" aria-pressed="true">全部 <span id="player-console-count-all">0</span></button>
-                <button type="button" data-console-filter="warn" aria-pressed="false">Warn <span id="player-console-count-warn">0</span></button>
-                <button type="button" data-console-filter="error" aria-pressed="false">Error <span id="player-console-count-error">0</span></button>
+                <button type="button" data-console-filter="error" aria-pressed="false">错误 <span id="player-console-count-error">0</span></button>
+                <button type="button" data-console-filter="warn" aria-pressed="false">警告 <span id="player-console-count-warn">0</span></button>
+                <button type="button" data-console-filter="info" aria-pressed="false">信息 <span id="player-console-count-info">0</span></button>
               </div>
               <div id="player-console-list" class="player-console-list" role="log" aria-live="polite">
-                <p class="player-console-empty">暂无警告或错误</p>
+                <p class="player-console-empty">输入脚本在游戏页面中执行，或查看捕获的日志输出</p>
               </div>
               <p id="player-console-copy-status" class="player-console-copy-status" aria-live="polite"></p>
+              <div class="player-eval-input-row">
+                <input
+                  id="player-eval-input"
+                  class="player-eval-input"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="脚本输入"
+                  placeholder="输入脚本，如 TYRANO.kag.stat"
+                />
+                <button id="player-eval-run" class="player-eval-run" type="button">运行</button>
+              </div>
             </section>
           </div>
         </div>

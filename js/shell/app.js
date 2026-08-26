@@ -16,6 +16,7 @@
     if (event.state === 'failed') compatibilityController.failed(event.error, event.context)
   })
   player.bind()
+  view.setDebugConsoleEnabled(player.debugConsoleEnabled)
   saveController.bind()
   compatibilityController.bind()
   recommendedModsController.bind()

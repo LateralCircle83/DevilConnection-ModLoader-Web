@@ -205,20 +205,20 @@
       var result = monitor.snapshot() || {}
       var entries = Array.isArray(result.entries) ? result.entries.map(function (entry) {
         return {
-          level: entry && entry.level === 'warn' ? 'warn' : 'error',
+          level: entry && entry.level === 'warn' ? 'warn' : entry && entry.level === 'error' ? 'error' : 'info',
           message: String(entry && entry.message || '').slice(0, 2400),
           sequence: Number(entry && entry.sequence) || 0,
           source: String(entry && entry.source || 'console').slice(0, 32),
           time: Number(entry && entry.time) || 0,
         }
       }) : []
-      var counts = { error: 0, warn: 0 }
+      var counts = { error: 0, warn: 0, info: 0 }
       entries.forEach(function (entry) { counts[entry.level]++ })
       return {
         available: true,
         counts: counts,
         entries: entries,
-        limit: Number(result.limit) || 0,
+        limit: result.limit || 0,
       }
     } catch (error) {
       return emptyDiagnostics(false)
@@ -232,6 +232,48 @@
       try { monitor.clear() } catch (error) {}
     }
     return this.readDiagnostics()
+  }
+
+  // 在游戏 iframe realm 中执行调试脚本，等价于打开游戏页面的开发者工具
+  // 控制台。返回值是 iframe realm 的对象，由宿主 realm 的 ConsoleMonitor
+  // 有界序列化转成字符串，不跨 realm 传递对象引用（游戏文档不加载壳模块，
+  // iframe 内没有 DCWeb 全局）。eval 期间的 console.log/warn/error 输出由
+  // 调试控制台开启时的 ConsoleMonitor 信息级捕获自然进入日志流，无需在这里
+  // 重复收集。
+  PlayerRuntimeControls.prototype.evaluate = function (code) {
+    var target = this.frame && this.frame.contentWindow
+    if (!target || typeof code !== 'string' || !code.trim()) {
+      return { error: null, ok: false, unavailable: true, value: null }
+    }
+    var monitor = DCWeb.ConsoleMonitor
+    var serializeValue = monitor && typeof monitor.serializeValue === 'function' ? monitor.serializeValue : null
+
+    function fallbackText(value) {
+      try { return String(value) } catch (error) { return '[Unserializable]' }
+    }
+
+    var value
+    var caught
+    try {
+      value = target.eval(code)
+    } catch (error) {
+      caught = error
+    }
+
+    if (caught) {
+      return {
+        error: serializeValue ? serializeValue(caught) : fallbackText(caught && caught.message || caught),
+        ok: false,
+        value: null,
+      }
+    }
+    return {
+      error: null,
+      ok: true,
+      value: value === undefined
+        ? { text: 'undefined', type: 'undefined' }
+        : { text: serializeValue ? serializeValue(value) : fallbackText(value), type: typeof value },
+    }
   }
 
   PlayerRuntimeControls.keyboardLayout = function () {

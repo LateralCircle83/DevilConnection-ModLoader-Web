@@ -3,10 +3,10 @@
 
   var DCWeb = global.DCWeb
 
-  function install(target, vfs, launchToken) {
+  function install(target, vfs, launchToken, options) {
     if (target.api && target.api.__dcBrowserApi) return target.api
 
-    var consoleMonitor = DCWeb.ConsoleMonitor.install(target)
+    var consoleMonitor = DCWeb.ConsoleMonitor.install(target, options)
     // The host document owns the navigator.storage.persist() request so the
     // same-origin game frame never triggers a second permission prompt.
     var storage = DCWeb.BrowserSaveStore.create(target, { requestPersistence: false })

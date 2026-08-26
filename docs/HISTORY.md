@@ -18,6 +18,7 @@
 
 ### 新增
 
+- 将浮动面板的“运行日志”与调试注入合并为可选的完整“控制台”，默认关闭：在“启动”页新增“启用调试控制台”开关（状态存于 `dc-shell:debug-console`），关闭时菜单只显示会话控制与虚拟键盘、不对游戏增加任何采样开销；开启后重新准备会话，通过 `__dcActiveDebugConsole` 桥让 iframe 引导时把 `log`/`info`/`debug`/`trace` 也纳入 `ConsoleMonitor` 捕获（默认仅 warn/error 不变），并在菜单右侧显示合并控制台：错误、警告、信息各保留最近 30 条（分档环形缓冲，合计至多 90 条，单条仍 ≤2400 字符、不保留原始引用），支持全部/错误/警告/信息四档筛选，可在游戏 iframe realm 中现场执行脚本（间接 eval 访问 `TYRANO`/`kag`/图层，返回值与异常经宿主 `ConsoleMonitor` 有界序列化显示，不跨 realm 传引用，eval 期间的 console 输出自然进入日志流避免双重计数），支持回车执行、上下键历史、复制当前筛选结果与导出完整 JSON 日志（`devil-connection-console.json`）。开关只在启动页可改（游戏运行时不可达），改变后自动重新准备会话使捕获范围生效；该能力与开发者工具控制台等价，不构成新的信任边界。
 - 增加独立的 ASAR 解密打包诊断页：纯前端解析用户自选的 `DC_ENC_v1` 加密模组，从 `.env` 还原 RSA 私钥，以自带的 RSA-OAEP（SHA-1/MGF1）与 AES-256-CBC 实现解密（不依赖 `crypto.subtle`，可在 file:// 与非 HTTPS 地址运行），按白名单/黑名单规则逐文件处理，并原地重打包为新的 ASAR 下载；解密产物只在当前页面内存中生成，不上传、不持久化、不进入运行时管线。
 - 增加独立的 APNG 媒体诊断页：按基础包与所选模组的最终覆盖顺序枚举 PNG，以范围读取解析块结构（签名、IHDR、acTL/fcTL/fdAT/IDAT、CRC 与 IEND），分类为动画 APNG、静态 PNG 或损坏文件，并对动画与异常文件执行浏览器首帧解码探针；同时解析最终场景视图的 `register_apng` 声明，标记“游戏期待为 APNG 但实际为静态/无效/缺失”的预期不符条目并优先展示；维护用 `selftest` 模式会在页面内生成一个内存 ASAR，验证动画、静态与损坏三条分支。
 - 加固存档持久化：把写前日志从 localStorage 迁入同一 IndexedDB 的 `pending` object store（数据库升至版本 3，旧库原地升级，`saves` 值格式不变），每次提交在同一个事务内完成数据写入、受版本保护的日志清除与 `meta` 已提交水位更新；启动时仅当日志修订号严格大于水位才重放，否则丢弃陈旧日志。日志落盘失败时中止本次写入并回滚内存与缓存，不再存在“日志未落盘却继续改库”的窗口。宿主与 iframe 各持会话 epoch 作为写入者标识（当前不参与重放判定）。接入 `navigator.storage.persist()` 持久存储申请与 `navigator.storage.estimate()` 用量监控：页面暴露 `data-dc-storage-quota/usage/ratio/pressure` 与 `data-dc-storage-persistent`，超过报告配额 95% 的导入/写入在触碰日志或数据前即被拒绝并提示，管理器存档页在用量超过 80% 时附加占用提示。
@@ -81,9 +82,11 @@
 - 取消 Tyrano 页面内的第二次点击启动层，由宿主“开始游戏”按钮直接完成用户手势和会话启动。
 - 模组顺序在游戏会话建立时冻结，运行中不修改资源层。
 - 模组资源 Blob URL 与本体资源共用存档前路径还原；存档暂不记录或校验模组组合。
+- 升级有界控制台序列化：长字符串按“头 + 尾”预算省略（顶层 200+40、嵌套值 32+16），Error 保留 `name: message` 与首个栈帧、其余栈帧折叠为计数（此前 `stack` 在多数引擎上是访问器属性，`getOwnPropertyDescriptors().stack.value` 读不到，栈从未被记录），对象/数组展开深度由 2 提到 4、条目上限由 12 提到 16，并为 Date、RegExp、Map、Set、Promise、WeakMap/WeakSet、Blob/File、ArrayBuffer、URL 与 TypedArray 增加紧凑类型表示（如 `Map(2) {a → 1, …}`、`Blob(1234 B)`），替代一律 `[Object]`；仍只保存字符串摘要、不保留原始对象引用，懒 getter 依旧不读取。
 
 ### 修复
 
+- 修复“载入核心后打开调试控制台开关不捕获信息级日志”的真正根因：srcdoc 导航会复用同一个 `WindowProxy` 对象（`ConsoleMonitor` 的 `monitors` WeakMap 因此命中、返回已存在的监控实例），但每次导航会创建**新的 realm 与新的 `console` 对象**。原实现对已存在的监控直接返回，包装仍绑在第一次导航的旧 `console` 上，第二次导航后游戏在新 realm 打出的 log/warn/error 全部落在未包装的新 `console` 上，一条都捕获不到（诊断显示 `captureInfo` 一路为 true、`readDiagnostics` 计数却全为 0）。现为监控增加 `rebind(newConsole)`：`install` 命中已存在实例时检测 `target.console` 是否更换，若更换则卸载旧 `console` 的包装、为新 `console` 重建包装并按当前 `captureInfo` 生效，同时重新绑定当前文档的 `error`/`unhandledrejection` 监听（旧 Window 随导航销毁、监听自动清理）。此修复同时覆盖任意多次准备（加载/调整模组后重新准备）后 warn/error 也可能失效的隐藏问题。三层配合：开关状态总是先保存并同步到 iframe（`setCaptureInfo` 动态增删信息级包装），`publishBridge` 引导值 + 运行时直连 + 导航后 `rebind` 使捕获范围与开关始终一致。
 - Host Tyrano 适配新增受管电影自动播放解锁：`tyrano-video-unlock.js` 幂等包装 `[movie]`/`[movie_with_bg]` 标签（`movie_with_bg` 在开机后才注册，通过标签赋值陷阱在注册时包装），标签创建的视频按元素包装 `play()` 并吞掉拒绝；仅当 `NotAllowedError` 时立即静音重播以保留画面时序，并在 iframe 首次 pointerdown/touchend/keydown 恢复游戏原静音状态与声音，`ended`、元素移除和 `pagehide` 均清理监听。游戏显式 `mute` 的电影保持静音，正常自动播放环境零改动，不包装全局 `play()`、不改视频可见性、不触碰未受管媒体。
 - `window.api.readFileBin` 读取前先经当前会话的 `AssetResolver` 把运行期 Blob URL 还原为编码后的 ASAR 逻辑路径，再执行 VFS 查找；照相机插件从角色 `<img>.src` 反向读取立绘时不再把 Blob URL 当作归档路径，未在注册表登记的未知 Blob 仍按原样报 `ASAR file not found`。
 - Host Tyrano 适配新增背景应用顺序保护：`tyrano-bg-guard.js` 为每个 `[bg]`/`[bg2]` 请求分配单调递增序号，preload 回调落地时若已不是最新请求则丢弃，保证 base 层最终背景始终等于最后请求的存储；`[movie_with_bg]` 在视频 `play` 后 ~100ms 直写背景的迟到写入也纳入同一序号，被更新请求超越时会在 150ms 内纠正回最新背景。`wait=true` 的阻塞回调防御性放行，非背景预加载完全不受影响，不改 CSS 应用本身与 crossfade/wait 语义。适配器安装时及模组 hook 完成后的真正启动前都会确认包装。

@@ -33,6 +33,11 @@
     this.reloadGeneration = 0
     this.pendingReleaseSessions = new Set()
     this.runtimeControls = DCWeb.PlayerRuntimeControls ? new DCWeb.PlayerRuntimeControls(view.frame) : null
+    this.debugConsoleEnabled = readDebugConsolePreference()
+  }
+
+  function readDebugConsolePreference() {
+    try { return global.localStorage.getItem('dc-shell:debug-console') === '1' } catch (error) { return false }
   }
 
   PlayerController.prototype.bind = function () {
@@ -42,6 +47,7 @@
       clearPlayerDiagnostics: function () { controller.clearPlayerDiagnostics() },
       close: function () { controller.close() },
       configureMod: function (id) { controller.configureMod(id) },
+      evaluate: function (code) { return controller.evaluate(code) },
       isBusy: function () { return controller.busy },
       loadCore: function (file) { controller.loadCore(file) },
       moveMod: function (id, delta) { controller.moveMod(id, delta) },
@@ -53,6 +59,7 @@
       saveModConfig: function (id, value) { controller.saveModConfig(id, value) },
       selectCore: function () { controller.selectCore() },
       selectMods: function () { controller.selectMods() },
+      setDebugConsole: function (enabled) { controller.setDebugConsole(enabled) },
       start: function () { controller.start() },
       toggleMod: function (id, enabled) { controller.toggleMod(id, enabled) },
       virtualKeyDown: function (id) { controller.virtualKeyDown(id) },
@@ -105,6 +112,48 @@
     return snapshot
   }
 
+  PlayerController.prototype.evaluate = function (code) {
+    if (!this.activeSession || !this.runtimeControls) return null
+    return this.runtimeControls.evaluate(code)
+  }
+
+  // 调试控制台开关只在启动页可改（游戏运行时启动页不可达）。开关状态总是
+  // 立即保存，并同时做两件事：直接调用已加载 iframe 里的 ConsoleMonitor
+  // 动态切换信息级捕获（setCaptureInfo，不依赖重新导航）；若空闲且有核心，
+  // 重新准备会话使引导时的 captureInfo 初始值一致。即使 iframe 已加载或
+  // 正在准备，最终捕获范围都与开关一致。
+  PlayerController.prototype.setDebugConsole = function (enabled) {
+    if (this.activeSession) return
+    enabled = Boolean(enabled)
+    this.debugConsoleEnabled = enabled
+    try { global.localStorage.setItem('dc-shell:debug-console', this.debugConsoleEnabled ? '1' : '0') } catch (error) {}
+    this.view.setDebugConsoleEnabled(this.debugConsoleEnabled)
+    this.applyDebugConsoleToFrame()
+    if (!this.baseGame || this.busy) return
+    this.setBusy(true)
+    this.view.clearError()
+    this.prepareLaunch().catch(function (error) {
+      global.console.warn('[DC debug console]', error)
+    }).finally(function () {
+      this.setBusy(false)
+    }.bind(this))
+  }
+
+  // 同源 srcdoc iframe：宿主可以直接调用其 api.__dcDiagnostics 动态切换
+  // 捕获范围。iframe 未加载（api 不存在）时静默跳过，由引导时的
+  // __dcActiveDebugConsole 提供初始值。
+  PlayerController.prototype.applyDebugConsoleToFrame = function () {
+    var frame = this.view.frame
+    var target = frame && frame.contentWindow
+    var diagnostics = target && target.api && target.api.__dcDiagnostics
+    if (!diagnostics || typeof diagnostics.setCaptureInfo !== 'function') return
+    try {
+      diagnostics.setCaptureInfo(this.debugConsoleEnabled)
+    } catch (error) {
+      global.console.warn('[DC debug console] frame sync failed', error)
+    }
+  }
+
   PlayerController.prototype.virtualKeyDown = function (id) {
     return Boolean(this.activeSession && this.runtimeControls && this.runtimeControls.keyDown(id))
   }
@@ -146,6 +195,7 @@
     global.__dcActiveModPlan = session ? session.modPlan : null
     global.__dcActiveLaunchId = session ? session.launchId : null
     global.__dcActiveLaunchToken = session ? session.launchToken : null
+    global.__dcActiveDebugConsole = session ? this.debugConsoleEnabled : false
   }
 
   PlayerController.prototype.releaseSession = function (session) {
@@ -333,6 +383,7 @@
   }
 
   PlayerController.prototype.onFrameReady = function (launchId) {
+    this.applyDebugConsoleToFrame()
     var prepared = this.preparedSession
     if (prepared && prepared.launchId === launchId) {
       prepared.ready = true

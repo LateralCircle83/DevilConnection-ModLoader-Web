@@ -193,11 +193,65 @@ function testSupersededSessionsReleaseTogether() {
   assert.equal(releaseController.pendingReleaseSessions.size, 0)
 }
 
+// 调试控制台开关：状态总是立即保存；空闲时触发重新准备，busy（例如加载大
+// ASAR 或准备进行中）时不立即准备；无论哪种时序都会同步到已加载 iframe 的
+// ConsoleMonitor（setCaptureInfo），使捕获范围与开关立即一致。
+function testDebugConsoleToggle() {
+  const storage = {}
+  global.window.localStorage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : null },
+    setItem(key, value) { storage[key] = String(value) },
+  }
+  const toggleView = createView()
+  const syncCalls = []
+  toggleView.setDebugConsoleEnabled = function (enabled) { this.debugConsoleEnabled = enabled }
+  toggleView.frame = {
+    contentWindow: {
+      api: {
+        __dcDiagnostics: {
+          setCaptureInfo(enabled) { syncCalls.push(enabled) },
+        },
+      },
+    },
+  }
+  const toggleController = new window.DCWeb.PlayerController(toggleView, {})
+  assert.equal(toggleController.debugConsoleEnabled, false)
+
+  let prepareCount = 0
+  toggleController.baseGame = { archive: {}, file: { name: 'app.asar' }, packageJson: { version: '1.0.0' } }
+  toggleController.prepareLaunch = function () { prepareCount++; return Promise.resolve() }
+  toggleController.setBusy = function () {}
+  toggleController.view.clearError = function () {}
+
+  // 空闲：保存状态 + 同步 iframe + 触发重新准备
+  toggleController.setDebugConsole(true)
+  assert.equal(toggleController.debugConsoleEnabled, true)
+  assert.equal(storage['dc-shell:debug-console'], '1')
+  assert.deepEqual(syncCalls, [true], 'iframe monitor synced on enable')
+  assert.equal(prepareCount, 1)
+
+  // busy：状态仍保存 + 同步 iframe，但不立即重新准备
+  toggleController.busy = true
+  toggleController.setDebugConsole(false)
+  assert.equal(toggleController.debugConsoleEnabled, false)
+  assert.equal(storage['dc-shell:debug-console'], '0')
+  assert.deepEqual(syncCalls, [true, false], 'iframe monitor synced on disable even while busy')
+  assert.equal(prepareCount, 1, 'busy 时不立即重新准备')
+  toggleController.busy = false
+
+  // onFrameReady（iframe 引导完成）时再次同步，覆盖引导时序偏差
+  syncCalls.length = 0
+  toggleController.debugConsoleEnabled = true
+  toggleController.onFrameReady('any-launch-id')
+  assert.deepEqual(syncCalls, [true], 'capture range re-synced when frame is ready')
+}
+
 testPreparedStorageSuspension().then(function () {
   testDisabledAndRemovedModsReleaseRuntimeCache()
   testRepeatedReloadOnlyUsesLatestNavigation()
   testCloseInvalidatesPendingReload()
   testSupersededSessionsReleaseTogether()
+  testDebugConsoleToggle()
   console.log('Player controller tests passed')
 }).catch(function (error) {
   console.error(error)

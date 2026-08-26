@@ -33,7 +33,7 @@
       '  var launchToken = parent.__dcActiveLaunchToken',
       '  if (!vfs) throw new Error("ASAR mount is not available")',
       '  parent.DCWeb.Runtime.install(window, vfs)',
-      '  parent.DCWeb.BrowserApi.install(window, vfs, launchToken)',
+      '  parent.DCWeb.BrowserApi.install(window, vfs, launchToken, { captureInfo: parent.__dcActiveDebugConsole === true })',
       '  window.addEventListener("error", function (event) {',
       '    parent.postMessage({ type: "dc-player-error", launchToken: launchToken, message: event.message, stack: event.error && event.error.stack }, "*")',
       '  })',
